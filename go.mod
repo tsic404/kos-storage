@@ -3,6 +3,7 @@ module github.com/tsic404/kos-storage
 go 1.26.0
 
 require (
+	github.com/tsic404/kos-sdk v0.0.0-20261126125815-090da85139bf
 	github.com/tsic404/kosd v0.0.0-20261111055548-4c6df9359fd5
 	k8s.io/apimachinery v0.37.1
 	k8s.io/client-go v0.37.1
@@ -46,7 +47,6 @@ require (
 	github.com/prometheus/procfs v0.21.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
-	github.com/tsic404/kos-sdk v0.0.0-20261105095206-0a281eb1d790 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
