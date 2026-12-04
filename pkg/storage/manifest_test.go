@@ -29,8 +29,18 @@ func TestPackageCarriesTheContractFieldSet(t *testing.T) {
 		t.Fatalf("pack the extension: %v", err)
 	}
 	document := manifestDocument(t, pkg.Manifest)
-	if got, want := sortedKeys(document), sortedCopy(manifest.ExtensionManifestFields); !reflect.DeepEqual(got, want) {
-		t.Fatalf("manifest fields = %v, want the contract set %v", got, want)
+	wantFields := []string{
+		"configuration",
+		"contributions",
+		"dependencies",
+		"frameworkVersion",
+		"identifier",
+		"permissions",
+		"retention",
+		"version",
+	}
+	if got := sortedKeys(document); !reflect.DeepEqual(got, wantFields) {
+		t.Fatalf("manifest fields = %v, want the contract set %v", got, wantFields)
 	}
 
 	contributions, ok := document["contributions"].(map[string]any)
@@ -41,8 +51,8 @@ func TestPackageCarriesTheContractFieldSet(t *testing.T) {
 		t.Fatalf("declared contribution classes = %v, want only %v", got, want)
 	}
 
-	if id, _ := document["id"].(string); id != Identifier {
-		t.Errorf("manifest id = %q, want %q", id, Identifier)
+	if identifier, _ := document["identifier"].(string); identifier != Identifier {
+		t.Errorf("manifest identifier = %q, want %q", identifier, Identifier)
 	}
 	if version, _ := document["version"].(string); version != Version {
 		t.Errorf("manifest version = %q, want %q", version, Version)
@@ -52,40 +62,39 @@ func TestPackageCarriesTheContractFieldSet(t *testing.T) {
 	}
 }
 
-// TestPackageDeclaresReadOnlyPermissionsAndFrameworkDependency requires the
-// permission and dependency blocks to state what the page needs: read scopes
-// and control-plane roles, no write scope, and the framework version as its
-// only dependency (KOSD-C-18).
-func TestPackageDeclaresReadOnlyPermissionsAndFrameworkDependency(t *testing.T) {
+// TestPackageDeclaresThePagePermissionAndNoDependency requires the permission
+// block to state what the page needs: the storage read scope and the Guest role,
+// with no extension object writers, and no capability or component edge
+// (KOSD-C-18, KOSD-C-59).
+func TestPackageDeclaresThePagePermissionAndNoDependency(t *testing.T) {
 	pkg, _, err := Package()
 	if err != nil {
 		t.Fatalf("pack the extension: %v", err)
 	}
 	permissions := pkg.Manifest.Permissions
-	if len(permissions.Write) != 0 {
-		t.Errorf("declared write scopes = %v, want none", permissions.Write)
+	if len(permissions) != 1 {
+		t.Fatalf("declared permissions = %v, want the one page permission", permissions)
 	}
-	if len(permissions.Read) == 0 {
-		t.Fatal("declared no read scope, want the scopes the page reads")
+	permission := permissions[0]
+	if permission.Contribution != PageStorage {
+		t.Errorf("permission contribution = %q, want %q", permission.Contribution, PageStorage)
 	}
-	if len(permissions.ObjectRoles) != 0 {
-		t.Errorf("declared extension object roles = %v, want none", permissions.ObjectRoles)
+	if permission.RequiredRole != string(manifest.RoleGuest) {
+		t.Errorf("permission required role = %q, want %q", permission.RequiredRole, manifest.RoleGuest)
 	}
-	if got, want := permissions.Roles, Roles(); !reflect.DeepEqual(got, want) {
-		t.Errorf("declared roles = %v, want %v", got, want)
+	if !isKosRole(permission.RequiredRole) {
+		t.Errorf("declared role %q is outside the fixed role set %v", permission.RequiredRole, manifest.KosRoles)
 	}
-	for _, role := range permissions.Roles {
-		if !isKosRole(role) {
-			t.Errorf("declared role %q is outside the fixed role set %v", role, manifest.KosRoles)
-		}
+	if permission.ObjectWriters != nil {
+		t.Errorf("declared extension object writers = %v, want none", permission.ObjectWriters)
+	}
+	if got, want := []manifest.ReadScope{permission.ReadScope}, ReadScopes(); !reflect.DeepEqual(got, want) {
+		t.Errorf("declared read scope = %v, want %v", got, want)
 	}
 
 	dependencies := pkg.Manifest.Dependencies
-	if dependencies.Framework != FrameworkRange {
-		t.Errorf("declared framework dependency = %q, want %q", dependencies.Framework, FrameworkRange)
-	}
 	if len(dependencies.Capabilities) != 0 || len(dependencies.Components) != 0 {
-		t.Errorf("declared dependencies %+v, want the framework version only", dependencies)
+		t.Errorf("declared dependencies %+v, want none", dependencies)
 	}
 }
 
@@ -97,12 +106,8 @@ func TestPackageDeclaresTheUninstallRetention(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pack the extension: %v", err)
 	}
-	retention := pkg.Manifest.UninstallRetention
-	if got, want := retention.Contributions, (map[string]manifest.RetentionAction{"pages": manifest.Delete}); !reflect.DeepEqual(got, want) {
+	if got, want := pkg.Manifest.Retention, []manifest.Retention{{Resource: "pages", Keep: false}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("retention = %v, want %v", got, want)
-	}
-	if len(retention.ExternalResources) != 0 {
-		t.Errorf("declared external resources = %v, want none", retention.ExternalResources)
 	}
 }
 
@@ -181,7 +186,6 @@ func TestPackRejectsMissingFieldAndOutOfRangePermission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pack the extension: %v", err)
 	}
-	base := manifestDocument(t, pkg.Manifest)
 
 	missing := manifestDocument(t, pkg.Manifest)
 	delete(missing, "frameworkVersion")
@@ -190,11 +194,9 @@ func TestPackRejectsMissingFieldAndOutOfRangePermission(t *testing.T) {
 	}
 
 	outOfRange := manifestDocument(t, pkg.Manifest)
-	outOfRange["permissions"].(map[string]any)["write"] = []any{map[string]any{
-		"apiGroup": apiGroupOf(base), "resources": []any{"volumes"}, "verbs": []any{"destroy"},
-	}}
-	if issue := packIssue(t, outOfRange); issue.Path != "$.permissions.write[0].verbs[0]" || issue.Code != validate.CodeInvalidValue {
-		t.Fatalf("out-of-range verb = %s, want an invalid-value issue at $.permissions.write[0].verbs[0]", issue)
+	outOfRange["permissions"].([]any)[0].(map[string]any)["requiredRole"] = "Root"
+	if issue := packIssue(t, outOfRange); issue.Path != "$.permissions[0].requiredRole" || issue.Code != validate.CodeInvalidValue {
+		t.Fatalf("out-of-range role = %s, want an invalid-value issue at $.permissions[0].requiredRole", issue)
 	}
 }
 
@@ -227,7 +229,7 @@ func TestVerifyAppliesTheReadBudget(t *testing.T) {
 	if !strings.Contains(errText(err), "byte budget") {
 		t.Fatalf("an artifact of %d bytes under a %d byte budget = %v, want a byte-budget refusal", bytes, bytes-1, err)
 	}
-	if over.Digest != "" || over.Manifest.ID != "" {
+	if over.Digest != "" || over.Manifest.Identifier != "" {
 		t.Fatalf("a refused package returned partial content: %+v", over)
 	}
 }
@@ -244,9 +246,9 @@ func TestInstallDeclarationMatchesThePackage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build the install declaration: %v", err)
 	}
-	if declaration.Identifier != pkg.Manifest.ID || declaration.Version != pkg.Manifest.Version {
+	if declaration.Identifier != pkg.Manifest.Identifier || declaration.Version != pkg.Manifest.Version {
 		t.Fatalf("install form identity = %s@%s, want %s@%s",
-			declaration.Identifier, declaration.Version, pkg.Manifest.ID, pkg.Manifest.Version)
+			declaration.Identifier, declaration.Version, pkg.Manifest.Identifier, pkg.Manifest.Version)
 	}
 	if declaration.FrameworkVersion != pkg.Manifest.FrameworkVersion {
 		t.Fatalf("install form framework = %q, want %q", declaration.FrameworkVersion, pkg.Manifest.FrameworkVersion)
@@ -283,6 +285,59 @@ func TestInstallDeclarationRefusesAnUncarriedClass(t *testing.T) {
 	if _, err := InstallDeclaration(changed); err == nil || !strings.Contains(err.Error(), "settings") {
 		t.Fatalf("install form of a settings contribution = %v, want a refusal naming the class", err)
 	}
+}
+
+// TestPackedManifestIsAcceptedByTheKernel requires the artifact's manifest.json
+// to parse through the kernel's own declaration reader and to name the page the
+// product ships (KOSD-C-17, KOSD-C-18).
+func TestPackedManifestIsAcceptedByTheKernel(t *testing.T) {
+	_, archive, err := Package()
+	if err != nil {
+		t.Fatalf("pack the extension: %v", err)
+	}
+	declaration, err := extension.Parse(manifestEntry(t, archive))
+	if err != nil {
+		t.Fatalf("parse the packed manifest with the kernel: %v", err)
+	}
+	if declaration.Identifier != Identifier {
+		t.Fatalf("packed identifier = %q, want %q", declaration.Identifier, Identifier)
+	}
+	if len(declaration.Contributions.Pages) != 1 {
+		t.Fatalf("packed pages = %d, want the one storage page", len(declaration.Contributions.Pages))
+	}
+	if got := declaration.Contributions.Pages[0].ID; got != PageStorage {
+		t.Fatalf("packed page id = %q, want %q", got, PageStorage)
+	}
+}
+
+// manifestEntry reads the manifest.json entry from a package archive.
+func manifestEntry(t *testing.T, archive []byte) []byte {
+	t.Helper()
+	decompressed, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatalf("open the package archive: %v", err)
+	}
+	defer decompressed.Close()
+	reader := tar.NewReader(decompressed)
+	for {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("read the package archive: %v", err)
+		}
+		if header.Name != packaging.ManifestEntry {
+			continue
+		}
+		content, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatalf("read %s: %v", packaging.ManifestEntry, err)
+		}
+		return content
+	}
+	t.Fatalf("the package archive carries no %s", packaging.ManifestEntry)
+	return nil
 }
 
 // manifestDocument renders a packaged manifest as its JSON object.
@@ -356,23 +411,6 @@ func sortedKeys(document map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-// sortedCopy returns a sorted copy of a key list.
-func sortedCopy(keys []string) []string {
-	ordered := append([]string(nil), keys...)
-	sort.Strings(ordered)
-	return ordered
-}
-
-// apiGroupOf reads the kernel API group the manifest declares a read scope on.
-func apiGroupOf(document map[string]any) string {
-	read, _ := document["permissions"].(map[string]any)["read"].([]any)
-	if len(read) == 0 {
-		return ""
-	}
-	group, _ := read[0].(map[string]any)["apiGroup"].(string)
-	return group
 }
 
 // isKosRole reports whether one name is a role of the KOS role model.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	sdkextension "github.com/tsic404/kos-sdk/extension"
 	"github.com/tsic404/kos-sdk/manifest"
 	"github.com/tsic404/kos-sdk/packaging"
 
@@ -28,55 +29,59 @@ func ComponentConditions() []string {
 func ReadScopes() []manifest.ReadScope {
 	return []manifest.ReadScope{
 		{
-			APIGroup:  api.Group,
-			Resources: []string{"volumes", "volumemigrations", "providers", "backuppolicies", "nodedevices"},
-		},
-		{
-			APIGroup:  "storage.k8s.io",
-			Resources: []string{"storageclasses"},
+			Groups: []string{api.Group, "storage.k8s.io"},
+			Kinds: []sdkextension.GroupKind{
+				{Group: api.Group, Kind: "Volume"},
+				{Group: api.Group, Kind: "VolumeMigration"},
+				{Group: api.Group, Kind: "Provider"},
+				{Group: api.Group, Kind: "BackupPolicy"},
+				{Group: api.Group, Kind: "NodeDevice"},
+				{Group: "storage.k8s.io", Kind: "StorageClass"},
+			},
 		},
 	}
 }
 
-// Roles are the control-plane roles that may use the page (KOSD-C-18). The page
-// declares no required role, so every signed-in role reads it.
-func Roles() []string {
-	return []string{string(manifest.RoleOwner), string(manifest.RoleMember), string(manifest.RoleGuest)}
-}
-
 // Manifest is the extension declaration of KOSD-C-18: identity, version, target
-// framework range, the storage page as its only contribution, the framework
-// dependency, read-only permissions, the component configuration and status
-// interface, and the uninstall retention. It declares no object class,
-// controller, capability, setting, catalogue source, adapter, preference or
-// window application.
+// framework range, the storage page as its only contribution, the read-only
+// permission the page needs, the component configuration and status interface,
+// and the uninstall retention. It declares no object class, controller,
+// capability, setting, catalogue source, adapter, preference or window
+// application.
 func Manifest() (manifest.ExtensionManifest, error) {
 	page, err := PagePayload()
 	if err != nil {
 		return manifest.ExtensionManifest{}, err
 	}
 	return manifest.ExtensionManifest{
-		ID:               Identifier,
+		Identifier:       Identifier,
 		Version:          Version,
 		FrameworkVersion: FrameworkRange,
 		Contributions: manifest.Contributions{
 			Pages: []map[string]any{page},
 		},
-		Dependencies: manifest.Dependencies{Framework: FrameworkRange},
-		Permissions: manifest.ExtensionPermissions{
-			Read:  ReadScopes(),
-			Roles: Roles(),
+		// The framework edge lives in the top-level version range; the page
+		// needs no capability or component edge (KOSD-C-18).
+		Dependencies: manifest.Dependencies{},
+		Permissions: []manifest.ExtensionPermission{
+			{
+				// The page reads the storage objects as a Guest; it writes no
+				// extension object of its own (KOSD-C-18, KOSD-C-59).
+				Contribution: PageStorage,
+				RequiredRole: string(manifest.RoleGuest),
+				ReadScope:    ReadScopes()[0],
+			},
 		},
 		// No contribution declares a configurable property, so the structure
 		// is empty rather than filled with defaults.
-		Config: map[string]any{},
-		Status: manifest.StatusDeclaration{
-			Component: &manifest.ComponentStatus{Conditions: ComponentConditions()},
+		Configuration: manifest.Configuration{
+			Schema:     map[string]any{},
+			Conditions: ComponentConditions(),
 		},
-		UninstallRetention: manifest.UninstallRetention{
+		Retention: []manifest.Retention{
 			// The page holds no data of its own; uninstall removes it and
 			// leaves nothing to keep.
-			Contributions: map[string]manifest.RetentionAction{"pages": manifest.Delete},
+			{Resource: "pages", Keep: false},
 		},
 	}, nil
 }

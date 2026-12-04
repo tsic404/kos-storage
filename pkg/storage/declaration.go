@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
 
 	"github.com/tsic404/kos-sdk/manifest"
 	"github.com/tsic404/kos-sdk/packaging"
@@ -85,28 +84,25 @@ func InstallDeclaration(pkg packaging.Package) (extension.Declaration, error) {
 	if err := checkCarried(declaration); err != nil {
 		return extension.Declaration{}, err
 	}
-	if framework := declaration.Dependencies.Framework; framework != "" && framework != declaration.FrameworkVersion {
-		return extension.Declaration{}, fmt.Errorf(
-			"framework dependency %q disagrees with the target range %q",
-			framework, declaration.FrameworkVersion,
-		)
-	}
 	pages, err := kernelPages(declaration.Contributions.Pages)
 	if err != nil {
 		return extension.Declaration{}, err
 	}
-	retention, err := kernelRetention(declaration.UninstallRetention)
+	retention, err := kernelRetention(declaration.Retention)
 	if err != nil {
 		return extension.Declaration{}, err
 	}
 	return extension.Declaration{
-		Identifier:       declaration.ID,
+		Identifier:       declaration.Identifier,
 		Version:          declaration.Version,
 		FrameworkVersion: declaration.FrameworkVersion,
 		Contributions:    extension.Contributions{Pages: pages},
 		Dependencies:     kernelDependencies(declaration.Dependencies),
-		Configuration:    extension.Configuration{Schema: declaration.Config},
-		Retention:        retention,
+		Configuration: extension.Configuration{
+			Schema:     declaration.Configuration.Schema,
+			Conditions: declaration.Configuration.Conditions,
+		},
+		Retention: retention,
 	}, nil
 }
 
@@ -121,12 +117,12 @@ func checkCarried(declaration manifest.ExtensionManifest) error {
 	}{
 		{name: "objectClasses", declared: len(contributions.ObjectClasses) > 0},
 		{name: "controllers", declared: len(contributions.Controllers) > 0},
-		{name: "capabilities", declared: len(contributions.Capabilities) > 0},
+		{name: "capabilities", declared: contributions.Capabilities != nil},
 		{name: "settings", declared: len(contributions.Settings) > 0},
-		{name: "catalogSources", declared: len(contributions.CatalogSources) > 0},
+		{name: "catalogueSources", declared: len(contributions.CatalogueSources) > 0},
 		{name: "discoveryAdapters", declared: len(contributions.DiscoveryAdapters) > 0},
 		{name: "diagnosticAdapters", declared: len(contributions.DiagnosticAdapters) > 0},
-		{name: "userPreferences", declared: len(contributions.UserPreferences) > 0},
+		{name: "preferences", declared: len(contributions.Preferences) > 0},
 		{name: "apps", declared: len(contributions.Apps) > 0},
 	}
 	for _, class := range classes {
@@ -160,13 +156,13 @@ func kernelDependencies(dependencies manifest.Dependencies) extension.Dependenci
 	for _, capability := range dependencies.Capabilities {
 		kernel.Capabilities = append(kernel.Capabilities, extension.CapabilityRequirement{
 			Name:     capability.Name,
-			Versions: capability.Version,
+			Versions: capability.Versions,
 		})
 	}
 	for _, component := range dependencies.Components {
 		kernel.Components = append(kernel.Components, extension.ComponentRequirement{
-			Identifier: component.ID,
-			Versions:   component.Version,
+			Identifier: component.Identifier,
+			Versions:   component.Versions,
 		})
 	}
 	return kernel
@@ -175,20 +171,15 @@ func kernelDependencies(dependencies manifest.Dependencies) extension.Dependenci
 // kernelRetention maps the declared fate of each contribution's data (KOSD-C-29).
 // An external resource reference has no kernel form: the kernel's entry names
 // the resource it covers, and an external reference is never deleted by KOS.
-func kernelRetention(retention manifest.UninstallRetention) ([]extension.Retention, error) {
-	if len(retention.ExternalResources) > 0 {
-		return nil, fmt.Errorf("external resource references have no kernel install form in %s", Identifier)
-	}
-	classes := make([]string, 0, len(retention.Contributions))
-	for class := range retention.Contributions {
-		classes = append(classes, class)
-	}
-	sort.Strings(classes)
-	entries := make([]extension.Retention, 0, len(classes))
-	for _, class := range classes {
+func kernelRetention(retention []manifest.Retention) ([]extension.Retention, error) {
+	entries := make([]extension.Retention, 0, len(retention))
+	for _, entry := range retention {
+		if entry.ExternalReference != "" {
+			return nil, fmt.Errorf("external resource references have no kernel install form in %s", Identifier)
+		}
 		entries = append(entries, extension.Retention{
-			Resource: class,
-			Keep:     retention.Contributions[class] == manifest.Retain,
+			Resource: entry.Resource,
+			Keep:     entry.Keep,
 		})
 	}
 	return entries, nil
