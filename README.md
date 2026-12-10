@@ -72,28 +72,16 @@ kubectl delete systemcomponent storage
 ## 构建与测试
 
 ```sh
-make build       # go build ./...
-make lint        # gofmt + go vet
-make test        # 单元与验收用例，需要 envtest（自动下载并校验 sha512）
-make acceptance  # 只跑 tests/acceptance，一条命令
-make package     # 产出扩展包与摘要（dist/）
+make build        # go build ./...
+make lint         # gofmt 检查 + go vet
+make test         # 包内单测（./pkg/... ./cmd/...），无集群、无外部二进制
+make contract     # 打包产物经内核装载路径的契约用例
+make acceptance   # 保留的验收用例（需要 envtest 提供的 kube-apiserver 与 etcd）
+make cover        # 单测覆盖率达到 80% 才通过（COVERAGE_MIN 可调；cover-check 对已有 profile 应用同一门禁）
+make package      # 产出扩展包与摘要（dist/）
 ```
 
-验收用例放 `tests/acceptance/<TC 编号>/`，与设计仓 `kos-storage/03-acceptance.md` 同名：
-
-| 目录 | 判据 |
-|---|---|
-| `STORAGE-TC-1` | 存储页逐项读取；未接入指标时使用率不可测量；无权限成员看不到删除与迁移入口 |
-| `STORAGE-TC-64` | 删除卷的空、错误与正确 purge 令牌；释放的 PVC 出现在残留清单 |
-| `STORAGE-TC-65` | 删除应用保留卷与 PVC，PVC 不带释放标记 |
-| `STORAGE-TC-66` | 成功迁移六阶段完成，绑定卷指向新卷，应用对象不变，源 PVC 保留 |
-| `STORAGE-TC-67` | 五个阶段各注入一次失败都回滚到源卷 |
-| `STORAGE-TC-68` | 清理不删除源 PVC |
-| `STORAGE-TC-169` | 只读项带来源与原因；页面没有备份、恢复、演练与快照入口 |
-| `STORAGE-TC-170` | 迁移入口只在卷已绑定且期望策略与实际策略不一致时出现 |
-| `STORAGE-TC-171` | 迁移阶段、失败原因与回滚结果可读，页面没有触发回滚的入口 |
-| `STORAGE-TC-172` | 用量不可测量时从卷入口发起迁移；切换失败与自动回滚可追踪，页面没有手动回滚、备份、快照、恢复与演练入口 |
-| `KOSD-TC-155` | 用本仓打包产物以系统组件装载与卸载；页面与两个入口随组件出现与消失，其余产品、内核对象与写者表不变 |
+单测与旧验收项的映射、覆盖率口径、保留项与取证记录见 [TESTING.md](TESTING.md)。每个页面条目与入口都有对应的包内单测；打包产物走 `make contract`，用真实的内核装载评估判其能否安装、禁用、移除与重装，实际组件删除后的页面撤除与残留由 `make acceptance` 在 envtest 上贯通。`make acceptance` 只保留 kosd 尚未以单测接管或需要真实 API server 的验收判据，`make test` 与覆盖率不计其命中。CI 按上述目标逐项执行。
 
 ## 依赖
 

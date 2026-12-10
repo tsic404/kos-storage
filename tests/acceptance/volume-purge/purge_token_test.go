@@ -1,8 +1,8 @@
-// Package storagetc64 deletes volumes with an empty, a wrong and the correct
+// Package volumepurge deletes volumes with an empty, a wrong and the correct
 // purge token: the first two keep the claim with its release marker, only the
 // third removes it, and the released claims are what residual detection lists
 // (STORAGE-AC-32, STORAGE-TC-64).
-package storagetc64
+package volumepurge
 
 import (
 	"context"
@@ -25,7 +25,11 @@ const (
 	driver    = "standard.example"
 )
 
-func TestTC64PurgeToken(t *testing.T) {
+// TestPurgeToken__KeepsTheClaimUnlessTheTokenMatchesAndListsEveryReleasedClaim
+// deletes three volumes and requires the first two claims to survive with the
+// release marker, the third to disappear, and residual detection to list
+// exactly the two released claims (STORAGE-AC-32, STORAGE-TC-64).
+func TestPurgeToken__KeepsTheClaimUnlessTheTokenMatchesAndListsEveryReleasedClaim(t *testing.T) {
 	cluster := harness.Start(t)
 	cluster.EnsureNamespace(t, namespace)
 	cluster.StorageClass(t, class, driver, true, "Retain", map[string]string{"fsType": "ext4"})
