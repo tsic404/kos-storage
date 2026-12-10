@@ -1,8 +1,8 @@
-// Package storagetc66 moves a volume from the local policy to the network policy: the
-// six phases run to completion, the binding points at the new claim, the
-// application object is unchanged and comes back Ready, and the source claim is
-// released but still there (STORAGE-AC-33, STORAGE-TC-66).
-package storagetc66
+// Package migrationsucceeded moves a volume from the local policy to the network
+// policy: the six phases run to completion, the binding points at the new
+// claim, the application object is unchanged and comes back Ready, and the
+// source claim is released but still there (STORAGE-AC-33, STORAGE-TC-66).
+package migrationsucceeded
 
 import (
 	"context"
@@ -24,7 +24,12 @@ const (
 	targetClass = "network"
 )
 
-func TestTC66SuccessfulMigration(t *testing.T) {
+// TestMigrationSucceeded__CutsOverTheBindingAndKeepsTheApplicationUnchanged
+// runs a successful migration and requires the binding to cut over to the
+// target claim, every application field to stay as it was, the application to
+// return Ready and the source claim to stay released (STORAGE-AC-33,
+// STORAGE-TC-66).
+func TestMigrationSucceeded__CutsOverTheBindingAndKeepsTheApplicationUnchanged(t *testing.T) {
 	cluster := harness.Start(t)
 	world := harness.StartMigrationWorld(t, cluster, namespace, volumeName, sourceClass, targetClass)
 	before := harness.ShapeOf(cluster.GetIn(t, namespace, "v1beta1", "Application", world.Application))

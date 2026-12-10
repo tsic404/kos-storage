@@ -1,9 +1,10 @@
 name: CI
 
 # The check a pull request shows before merge. Each step is one Makefile entry
-# point; the acceptance suite runs against a real API server, so a case that is
-# not wired into the tree cannot pass by omission. The pinned control-plane
-# version is read from the Makefile, its only declaration.
+# point, so a case that is not wired into the tree cannot pass by omission: the
+# format and vet gate, the production unit suites, the package contract, the
+# retained acceptance cases on a pinned envtest control plane, the coverage gate
+# (the job fails below 80%) and the extension artifact the distribution ships.
 
 on:
   pull_request:
@@ -34,6 +35,9 @@ jobs:
       - name: Format and vet
         run: make lint
 
+      - name: Unit tests
+        run: make test
+
       - name: Read the pinned envtest version
         id: envtest
         run: echo "version=$(make -s envtest-version)" >> "$GITHUB_OUTPUT"
@@ -44,8 +48,14 @@ jobs:
           path: bin/envtest
           key: envtest-${{ runner.os }}-${{ runner.arch }}-v${{ steps.envtest.outputs.version }}
 
-      - name: Unit and acceptance tests
-        run: make test
-
-      - name: Acceptance suite
+      - name: Retained acceptance cases
         run: make acceptance
+
+      - name: Package contract
+        run: make contract
+
+      - name: Coverage gate
+        run: make cover
+
+      - name: Pack the extension
+        run: make package

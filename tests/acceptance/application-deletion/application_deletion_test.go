@@ -1,8 +1,8 @@
-// Package storagetc65 deletes an application that owns a volume: the ingress
-// and the workloads go away, the volume and its claim stay, and the claim
-// keeps no release marker, because deleting an application is not a volume
-// delete (STORAGE-AC-32, STORAGE-TC-65).
-package storagetc65
+// Package applicationdeletion deletes an application that owns a volume: the
+// ingress and the workloads go away, the volume and its claim stay, and the
+// claim keeps no release marker, because deleting an application is not a
+// volume delete (STORAGE-AC-32, STORAGE-TC-65).
+package applicationdeletion
 
 import (
 	"context"
@@ -75,7 +75,11 @@ spec:
                   number: 80
 `
 
-func TestTC65DeletingApplicationKeepsData(t *testing.T) {
+// TestApplicationDeletion__RemovesTheApplicationAndKeepsTheClaimUnreleased
+// deletes an application that owns a volume and requires the application
+// objects to disappear while the volume and its claim survive without a
+// release marker (STORAGE-AC-32, STORAGE-TC-65).
+func TestApplicationDeletion__RemovesTheApplicationAndKeepsTheClaimUnreleased(t *testing.T) {
 	cluster := harness.Start(t)
 	cluster.EnsureNamespace(t, namespace)
 	cluster.StorageClass(t, class, driver, true, "Retain", map[string]string{"fsType": "ext4"})

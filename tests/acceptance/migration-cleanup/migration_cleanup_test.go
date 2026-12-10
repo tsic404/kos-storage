@@ -1,7 +1,8 @@
-// Package storagetc68 completes a migration and runs its Cleanup: the source claim is
-// marked released and stays exactly where it was, because only the volume's
-// purge path may delete it (STORAGE-AC-33, STORAGE-TC-68, F6).
-package storagetc68
+// Package migrationcleanup completes a migration and runs its Cleanup: the
+// source claim is marked released and stays exactly where it was, because only
+// the volume's purge path may delete it, and a repeated Cleanup records no
+// second release event (STORAGE-AC-33, STORAGE-TC-68, F6).
+package migrationcleanup
 
 import (
 	"context"
@@ -22,7 +23,12 @@ const (
 	targetClass = "network"
 )
 
-func TestTC68CleanupKeepsTheSourceClaim(t *testing.T) {
+// TestMigrationCleanup__KeepsTheSourceClaimAndRecordsOneReleaseEvent requires
+// the cleanup of a succeeded migration to keep the source claim at the same UID,
+// released and not deleted, to record one release event naming that claim, and
+// to record no second event when Cleanup runs again (STORAGE-AC-33,
+// STORAGE-TC-68, F6).
+func TestMigrationCleanup__KeepsTheSourceClaimAndRecordsOneReleaseEvent(t *testing.T) {
 	cluster := harness.Start(t)
 	world := harness.StartMigrationWorld(t, cluster, namespace, volumeName, sourceClass, targetClass)
 	source := cluster.Claim(t, namespace, world.SourceClaim)

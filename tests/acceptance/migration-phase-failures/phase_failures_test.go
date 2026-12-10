@@ -1,9 +1,10 @@
-// Package storagetc67 injects one failure into each of the five phases that have a
-// rollback: Preflight, Quiesce, Copy, Verify and Cutover. Every attempt must
-// return the binding to the source claim, come back with the application
-// Ready, record the failed phase and its reason, delete the target claim it
-// created, and leave the source claim alone (STORAGE-AC-33, STORAGE-TC-67).
-package storagetc67
+// Package migrationfailures injects one failure into each of the five phases
+// that have a rollback: Preflight, Quiesce, Copy, Verify and Cutover. Every
+// attempt must return the binding to the source claim, come back with the
+// application Ready, record the failed phase and its reason, delete the target
+// claim it created, and leave the source claim alone (STORAGE-AC-33,
+// STORAGE-TC-67).
+package migrationfailures
 
 import (
 	"context"
@@ -29,7 +30,11 @@ const (
 // the clock past this value.
 const window = 30 * time.Minute
 
-func TestTC67PhaseFailuresRollBack(t *testing.T) {
+// TestMigrationPhaseFailures__ReturnEveryFailureToTheSourceBinding injects one
+// failure per phase and requires every attempt to roll back to the source
+// claim, record the failed phase and its reason, delete the target claim it
+// created and leave the application Ready (STORAGE-AC-33, STORAGE-TC-67).
+func TestMigrationPhaseFailures__ReturnEveryFailureToTheSourceBinding(t *testing.T) {
 	cluster := harness.Start(t)
 	tests := []struct {
 		name   string
