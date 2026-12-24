@@ -22,7 +22,7 @@ KOS 系统应用：存储视图。面向在 KOS 桌面查看卷、Provider、使
 
 - 打包与自测：Go（模块语言版本见 `go.mod`）、`make`。
 - 装载与查看页面：可用的 KOS 集群（kosd 控制面与桌面）、可登录账号；要有卷对象（或空集群）与所需读取权限。
-- 本仓不发布制品；包由下面的命令在本机构建。
+- 包由下面的命令在本机构建；合入 `main` 或推送 `v*` 标签后，CI 的 `publish` 作业把同一包与 `.digest` 发布到 `ghcr.io/tsic404/kos-storage`（标签 `main`、`sha-<提交短码>` 或标签名），可用 `oras pull ghcr.io/tsic404/kos-storage:<tag>` 取回。
 
 ## 打包（本机实测）
 
@@ -30,7 +30,7 @@ KOS 系统应用：存储视图。面向在 KOS 桌面查看卷、Provider、使
 make package
 ```
 
-输出 `dist/kos-storage-1.0.0.tar.gz`，命令打印包摘要。2026-12-11 在本机实测：`sha256:15da013e4dd6486d513f04912a6d8be2b681d33d6d4761c81eb9df7e2bb4894a`。包结构固定为 `manifest.json` 与 `digest` 两个条目；同一输入产出同一结构。
+输出 `dist/kos-storage-1.0.0.tar.gz` 与同名 `.digest`，命令打印包摘要。2026-12-11 在本机实测：`sha256:15da013e4dd6486d513f04912a6d8be2b681d33d6d4761c81eb9df7e2bb4894a`。包结构固定为 `manifest.json` 与 `digest` 两个条目；同一输入产出同一结构。
 
 需要声明文档时另加 `-install-doc`：
 
@@ -46,7 +46,7 @@ E5 共通的包投递、组件创建、激活确认与清理只由 kosd 维护�
 
 本应用制品与前置：
 
-- 制品：`make package` 输出 `dist/kos-storage-1.0.0.tar.gz`，命令打印包摘要 `sha256:15da013e4dd6486d513f04912a6d8be2b681d33d6d4761c81eb9df7e2bb4894a`；`-install-doc` 另出的 `dist/kos-storage.json` 是声明文档，不是系统组件的装载输入。
+- 制品：`make package` 输出 `dist/kos-storage-1.0.0.tar.gz` 与同名 `.digest`，命令打印包摘要 `sha256:15da013e4dd6486d513f04912a6d8be2b681d33d6d4761c81eb9df7e2bb4894a`；`-install-doc` 另出的 `dist/kos-storage.json` 是声明文档，不是系统组件的装载输入。
 - 依赖与适用版本：kosd 卷、迁移与备份对象及页面服务、桌面；目标框架范围 `>=1.1 <2.0`。
 - 角色与样本：Owner/Member/Guest；合成卷、合成 `BackupPolicy`、预置失败迁移记录。
 - 桌面入口：存储面板。
